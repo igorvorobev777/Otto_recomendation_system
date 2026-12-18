@@ -64,6 +64,11 @@ services:
       context: .
       dockerfile: Dockerfile.mlflow
     container_name: mlflow-server
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:5000/health', timeout=3).raise_for_status()"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
     restart: unless-stopped
     depends_on:
       mlflow-db:
@@ -79,9 +84,30 @@ services:
       - --artifacts-destination=/mlflow/artifacts
       - --serve-artifacts
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     networks:
       - backend_net
+
+  otto:
+    build:
+      context: .
+      dockerfile: Dockerfile.mlflow
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MPLBACKEND: Agg
+    working_dir: /otto
+    volumes:
+      - ./otto:/otto:ro
+      - ./data:/data:ro
+    ports:
+      - "127.0.0.1:8001:8001"
+    networks:
+      - backend_net
+    command: uvicorn api:app --host 0.0.0.0 --port 8001
+    profiles: [inference]
 
 volumes:
   pg_data:
